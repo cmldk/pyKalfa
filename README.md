@@ -79,6 +79,12 @@ Parsel numaraları iki bölgede de CaPaKey'den çözülür.
 > köşesidir; veri kuzey yukarı olduğu için kuzey
 > oku 0° konur.
 
+> Çizimin haritadaki yeri (çerçevenin Lambert 72 koordinatları ve seçilen
+> parselin çizgileri) çizildiği görünüme kaydedilir; `revit_input.json`
+> silinse de projede kalır. pyKalfa'nın kendisi kullanmaz (arazi kotu ve
+> komşu yükseklikleri için Claude Bridge okur); kayıt yazılamazsa çizim
+> yine yapılır.
+
 > Yol ve kaldırım kenarları PICC "Voirie - Ligne" katmanından gelir (yol
 > kenarı, patika kenarı, kaldırım arka kenarı; bordür, park yeri, yaya geçidi
 > vb. çizilmez). Sokak adları yol eksenlerinden gelir: her ad bir kez, en uzun

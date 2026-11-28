@@ -32,7 +32,8 @@ logger = script.get_logger()
 MIN_SEGMENT_LENGTH_FT = 0.05
 
 
-def _draw_segments(doc, view, segments, line_style, z, what):
+def _draw_segments(doc, view, segments, line_style, z, what, curves=None):
+    """(olusan, atlanan); `curves` listesi verilirse (DetailCurve, p1, p2) eklenir."""
     created = 0
     skipped = 0
     for i, (p1, p2) in enumerate(segments):
@@ -51,6 +52,8 @@ def _draw_segments(doc, view, segments, line_style, z, what):
         except Exception as ex:
             logger.debug("LineStyle atanamadi: {}".format(ex))
         created += 1
+        if curves is not None:
+            curves.append((detail_curve, p1, p2))
     return created, skipped
 
 
@@ -127,7 +130,8 @@ def _draw_notes(doc, view, items, text_type, z, what):
 def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
                      text_type, north_symbol, transaction_name,
                      road_style=None, street_text_type=None,
-                     selected_line_style=None, selected_text_type=None):
+                     selected_line_style=None, selected_text_type=None,
+                     on_drawn=None):
     """Sayimlari dondurur: lines, lines_skipped, frame, frame_skipped,
     roads, roads_skipped, regions, regions_skipped, labels, labels_skipped,
     streets, streets_skipped, north (0/1).
@@ -135,7 +139,10 @@ def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
     `street_text_type` None olabilir (None = o parca cizilmez).
     Secilen parsel: `selected_line_style` / `selected_text_type` None ise
     parsel stili / parsel text tipiyle cizilir (hicbir sey kaybolmaz);
-    sayimlar selected_lines, selected_lines_skipped, selected_label (0/1)."""
+    sayimlar selected_lines, selected_lines_skipped, selected_label (0/1).
+    `on_drawn(selected_curves)`: ayni transaction icinde, commit'ten once
+    cagrilir ([(DetailCurve, p1, p2)] secilen parselin cizgileri; ör.
+    georef.save). Hata verirse cizim yine kalir, sayimlarda record=0."""
     z = view_elevation(view)
     counts = dict(lines=0, lines_skipped=0, frame=0, frame_skipped=0, roads=0, roads_skipped=0,
                   regions=0, regions_skipped=0, labels=0, labels_skipped=0,
@@ -153,9 +160,10 @@ def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
 
         # parcel_lines secilen parselin sinirini icermez: o burada, ayri
         # stil secilmediyse parsel stiliyle cizilir.
+        selected_curves = []
         counts["selected_lines"], counts["selected_lines_skipped"] = _draw_segments(
             doc, view, data.get("selected_parcel_lines") or [],
-            selected_line_style or line_style, z, "Secilen parsel")
+            selected_line_style or line_style, z, "Secilen parsel", curves=selected_curves)
 
         if frame_style is not None:
             counts["frame"], counts["frame_skipped"] = _draw_segments(
@@ -198,6 +206,14 @@ def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
                 counts["north"] = 1
             except Exception as ex:
                 logger.debug("Kuzey oku yerlestirilemedi: {}".format(ex))
+
+        if on_drawn is not None:
+            try:
+                on_drawn(selected_curves)
+                counts["record"] = 1
+            except Exception as ex:
+                logger.warning("Cizim sonrasi kayit yapilamadi: {}".format(ex))
+                counts["record"] = 0
 
         t.Commit()
     except Exception:

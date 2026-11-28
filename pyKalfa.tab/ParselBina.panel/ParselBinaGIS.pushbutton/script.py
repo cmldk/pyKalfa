@@ -25,6 +25,11 @@ from pyrevit import forms, revit, script
 
 from pykalfa import bootstrap, paths, selectors
 from pykalfa.parsel_draw import draw_revit_input
+
+try:
+    from pykalfa import georef  # cizimin konum kaydi (Claude Bridge icin); yoksa buton aynen calisir
+except Exception as _georef_ex:  # noqa: BLE001
+    georef = None
 from pykalfa.revitutils import require_draftable_view
 from pykalfa.subproc import run_python
 
@@ -297,6 +302,9 @@ try:
         road_style=chosen_road_style,
         street_text_type=chosen_street_text_type,
         selected_line_style=chosen_selected_line_style,
+        # Cizimin Lambert 72 konumu view'a yazilir (ayni Ctrl+Z adimi; json
+        # silinse de kalir). Yazilamazsa cizim yine kalir, kullanici bir sey gormez.
+        on_drawn=(lambda curves: georef.save(doc, view, data, curves)) if georef is not None else None,
     )
 except Exception as ex:
     forms.alert("Islem geri alindi, hata olustu:\n{}\n\n{}".format(ex, traceback.format_exc()))

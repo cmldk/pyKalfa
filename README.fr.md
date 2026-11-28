@@ -87,6 +87,13 @@ Les numéros de parcelle sont décodés du CaPaKey dans les deux régions.
 > données sont orientées nord en haut, la flèche du nord est donc posée à
 > 0°.
 
+> La position du dessin sur la carte (les coordonnées Lambert 72 du cadre et
+> les lignes de la parcelle choisie) est enregistrée dans la vue où il est
+> dessiné : elle reste dans le projet après la suppression de
+> `revit_input.json`. pyKalfa ne l'utilise pas lui-même (le Claude Bridge la
+> lit pour le relief et la hauteur des voisins) ; si elle ne peut pas être
+> écrite, le dessin est fait quand même.
+
 > Les bords de voirie et de trottoir viennent de la couche PICC « Voirie -
 > Ligne » (bord de voirie, bord de chemin, arrière du trottoir ; bordures,
 > parkings, passages piétons, etc. ne sont pas dessinés). Les noms de rues

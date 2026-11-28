@@ -80,6 +80,12 @@ Parcel numbers are decoded from the CaPaKey in both regions.
 > frame's bottom-left corner; the data is
 > north-up, so the north arrow is placed at 0°.
 
+> Where the drawing sits on the map (the frame's Lambert 72 coordinates and
+> the chosen parcel's lines) is recorded on the view it was drawn in, so it
+> stays in the project after `revit_input.json` is deleted. pyKalfa itself
+> does not use it (the Claude Bridge reads it for terrain levels and
+> neighbour heights); if it cannot be written, the drawing is made anyway.
+
 > Road and sidewalk edges come from the PICC "Voirie - Ligne" layer (road
 > edge, path edge, back edge of the sidewalk; kerb stones, parking bays,
 > crossings etc. are not drawn). Street names come from the road axes: each
