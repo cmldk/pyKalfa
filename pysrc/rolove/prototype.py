@@ -16,6 +16,15 @@ feet) ustunde calisir ve sozlugu YERINDE degistirir:
      `duzeltildi`, sapma (cm) = uclardaki en buyuk yanal uzaklik.
   7. `top_floor` (kotca bir ustteki kat), `p-` onekli id'ler,
      `Kat N (Prototip)` adlari.
+  8. Son diklestirme (`square_up`): kose birlestirme ve birlestirmeler bazi
+     duvarlari baskin yondan ~1 derece kadar kaydirir; bunlar yeniden tam
+     yone cevrilir, uclar yalniz dogru kesisimiyle birlesir (hicbir uc kendi
+     hattindan cikmaz). Revit'te olculer paralel referans ister.
+
+`align_axes` (prepare_prototype_input sonunda, `--keep-scan-axes` yoksa):
+baskin yon proje eksenlerinden AXIS_ALIGN_MAX_DEG icinde ise butun plan bu
+aciyla dondurulur; model tam X/Y eksenlerine oturur ("slightly off axis"
+uyarilari olmaz).
 
 Dosemeler (`floor_loops`) dis duvar kalinligi bilindikten sonra hesaplanir.
 """
@@ -32,13 +41,16 @@ STACK_TOL_M = 0.15
 MOVE_TOL_CM = 1.0
 PEAK_WINDOW_DEG = 1.0
 PARALLEL_STACK_DEG = 1.0
+SQUARE_SNAP_M = 0.05        # son diklestirmede birlesik sayilan uclar
+AXIS_ALIGN_MAX_DEG = 2.0    # bu acidan az egik plan eksenlere dondurulur
 ID_PREFIX = "p-"
 STATUS_ORDER = ("olculdu", "duzeltildi", "varsayildi")
 
 
 def params() -> dict:
     return {"angle_max_deg": ANGLE_MAX_DEG, "stack_tol_m": STACK_TOL_M,
-            "move_tol_cm": MOVE_TOL_CM, "corner_snap_m": config.CORNER_SNAP_M}
+            "move_tol_cm": MOVE_TOL_CM, "corner_snap_m": config.CORNER_SNAP_M,
+            "square_snap_m": SQUARE_SNAP_M, "axis_align_max_deg": AXIS_ALIGN_MAX_DEG}
 
 
 # --------------------------------------------------------------------------
@@ -124,6 +136,100 @@ def orthogonalize(walls, theta, max_deg=ANGLE_MAX_DEG, moved=None) -> int:
         _mark(moved, w, "diklestirildi")
         n += 1
     return n
+
+
+def _perpendicular(a, b, tol_deg=1.0):
+    d = (_angle(a) - _angle(b)) % math.pi
+    return abs(d - math.pi / 2.0) <= math.radians(tol_deg)
+
+
+def square_up(walls, theta, max_deg=ANGLE_MAX_DEG, snap_m=SQUARE_SNAP_M) -> int:
+    """Son gecis: baskin yondan `max_deg` icinde olup tam o yonde olmayan
+    duvarlar orta noktalari etrafinda tam yone cevrilir; sonra her katta
+    SQUARE_SNAP_M icindeki dik kose uclari iki dogrunun kesisimine, baska
+    duvarin govdesine degen uclar o duvarin dogrusuna kendi hatti boyunca
+    tasinir. Paralel (ayni hatta devam eden) uclar oldugu gibi kalir: birini
+    tasimak duvari egerdi. Cevrilen duvar sayisi."""
+    import refine
+    n = orthogonalize(walls, theta, max_deg=max_deg)
+    snap = snap_m * config.FT
+    floors = {}
+    for w in walls:
+        if _length(w) > 1e-9:
+            floors.setdefault(w["floor"], []).append(w)
+    for ws in floors.values():
+        pairs = []
+        for i in range(len(ws)):
+            for j in range(i + 1, len(ws)):
+                for k in (0, 1):
+                    for m in (0, 1):
+                        d = math.dist(_end(ws[i], k), _end(ws[j], m))
+                        if d <= snap:
+                            pairs.append((d, i, k, j, m))
+        pairs.sort()
+        used = set()
+        for _, i, k, j, m in pairs:
+            if (i, k) in used or (j, m) in used or not _perpendicular(ws[i], ws[j]):
+                continue
+            p = refine._intersect(_line(ws[i]), _line(ws[j]))
+            if p is None or math.dist(p, _end(ws[i], k)) > 2 * snap or math.dist(p, _end(ws[j], m)) > 2 * snap:
+                continue
+            _set_end(ws[i], k, p)
+            _set_end(ws[j], m, p)
+            used.update({(i, k), (j, m)})
+        for i, w in enumerate(ws):
+            for k in (0, 1):
+                if (i, k) in used:
+                    continue
+                for j, other in enumerate(ws):
+                    if j == i or not _perpendicular(w, other):
+                        continue
+                    t, d = geom2d.project(_line(other), _end(w, k))
+                    if abs(d) <= snap and 0.0 < t < _length(other):
+                        p = refine._intersect(_line(w), _line(other))
+                        if p is not None and math.dist(p, _end(w, k)) <= 2 * snap:
+                            _set_end(w, k, p)
+                            used.add((i, k))
+                        break
+    return n
+
+
+def _rot_pt(p, c, s):
+    return [p[0] * c - p[1] * s, p[0] * s + p[1] * c]
+
+
+def align_axes(doc, max_deg=AXIS_ALIGN_MAX_DEG) -> float:
+    """Baskin yon (prototype.theta_deg) proje eksenlerinden `max_deg` icinde
+    ise butun plan orijin etrafinda o kadar dondurulur: duvarlar (taranmis
+    hatlar ve dis yon dahil), odalar, oda ayiricilari, merdivenler. Aciklik
+    ofsetleri duvar boyunca oldugu icin degismez. Dondurulen aci (derece;
+    0 = dokunulmadi). Kaydedilir: prototype.axis_rotation_deg."""
+    info = doc.setdefault("prototype", {})
+    th = float(info.get("theta_deg") or 0.0) % 90.0
+    delta = th if th < 45.0 else th - 90.0
+    if abs(delta) < 1e-6 or abs(delta) > max_deg:
+        info["axis_rotation_deg"] = 0.0
+        return 0.0
+    a = math.radians(-delta)
+    c, s = math.cos(a), math.sin(a)
+    pts = {"walls": ("start_ft", "end_ft", "scan_start_ft", "scan_end_ft"),
+           "room_separations": ("start_ft", "end_ft"),
+           "rooms": ("label_point_ft",),
+           "stairs": ("start_ft", "end_ft", "corner_ft")}
+    vecs = {"walls": ("outward",), "stairs": ("u1", "u2")}
+    for key, fields in pts.items():
+        for x in doc.get(key) or []:
+            for f in fields:
+                if isinstance(x.get(f), list) and len(x[f]) >= 2:
+                    x[f] = _rot_pt(x[f], c, s) + list(x[f][2:])
+            for f in vecs.get(key, ()):
+                if isinstance(x.get(f), list) and len(x[f]) >= 2:
+                    x[f] = _rot_pt(x[f], c, s) + list(x[f][2:])
+            if key == "rooms" and isinstance(x.get("polygon_ft"), list):
+                x["polygon_ft"] = [_rot_pt(q, c, s) + list(q[2:]) for q in x["polygon_ft"]]
+    info["theta_deg"] = round((th - delta) % 90.0, 3)
+    info["axis_rotation_deg"] = round(-delta, 4)
+    return -delta
 
 
 def _parallel(a, b):
@@ -462,6 +568,7 @@ def tidy(doc: dict) -> dict:
         o["offset_ft"] = t
 
     n_merged = merge_collinear(doc)
+    n_square = square_up(walls, theta)
 
     tops = top_floors(doc.get("levels") or [])
     for r in doc.get("rooms") or []:
@@ -486,6 +593,7 @@ def tidy(doc: dict) -> dict:
     info = {"theta_deg": round(math.degrees(theta), 3), "orthogonalized": n_orth,
             "stacked": n_stack, "skipped": [ID_PREFIX + s for s in skipped],
             "separations": len(doc["room_separations"]), "merged": n_merged,
+            "squared": n_square,
             "params": params()}
     doc["prototype"] = info
     doc.setdefault("params", {})["prototype"] = params()

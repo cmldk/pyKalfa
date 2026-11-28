@@ -2,7 +2,10 @@
 pyKalfa / Rolove Prototip - Polycam ciktilari -> `prototip_input.json` (+ kat PNG'leri)
 
     prepare_prototype_input.py --input "<ad>.dxf | <kat plani>.zip" --output-dir output
-                               [--csv P --laz P --glb P]
+                               [--csv P --laz P --glb P] [--keep-scan-axes]
+
+Plan, baskin yonu proje eksenlerinden 2 dereceden az sapiyorsa eksenlere
+dondurulur (`prototype.align_axes`); `--keep-scan-axes` taramanin yonunu korur.
 
 Rolove Aktar'in hazirligi (`prepare_rolove_input.prepare`) aynen calisir,
 sonra `prototype.tidy` ile toparlanir. Arguman, `PROGRESS|yuzde|mesaj`
@@ -34,8 +37,8 @@ def _scaled_progress(percent, message):
     _orig_progress(int(percent) * 90 // 100, message)
 
 
-def build(found, missing, out_dir: Path):
-    """(json sozlugu, cikis kodu)."""
+def build(found, missing, out_dir: Path, align=True):
+    """(json sozlugu, cikis kodu). align: plani proje eksenlerine dondur."""
     import prototype
 
     pri._progress = _scaled_progress
@@ -50,6 +53,8 @@ def build(found, missing, out_dir: Path):
     _orig_progress(94, "Merdivenler")
     doc["stairs"] = _find_stairs(doc, found)
     doc["prototype"]["stairs"] = len(doc["stairs"])
+    if align:
+        prototype.align_axes(doc)
     _orig_progress(96, "Prototip onizlemeleri")
     for p in doc.get("previews") or []:
         try:
@@ -94,12 +99,14 @@ def main(argv=None) -> int:
     parser.add_argument("--csv", type=Path)
     parser.add_argument("--laz", type=Path)
     parser.add_argument("--glb", type=Path)
+    parser.add_argument("--keep-scan-axes", action="store_true",
+                        help="Plani proje eksenlerine dondurme (taramanin yonu kalsin)")
     args = parser.parse_args(argv)
     try:
         _orig_progress(1, "Girdiler araniyor")
         found, missing = pri.find_inputs(args.input, args.output_dir,
                                          {"csv": args.csv, "laz": args.laz, "glb": args.glb})
-        doc, code = build(found, missing, args.output_dir)
+        doc, code = build(found, missing, args.output_dir, align=not args.keep_scan_axes)
         write_json(doc, args.output_dir)
         _orig_progress(100, "Hazir" if code == 0 else "Eksik girdi")
         return code

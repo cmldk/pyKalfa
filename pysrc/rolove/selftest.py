@@ -895,6 +895,41 @@ def test_dominant_angle_wraps_mod90(tmp):
 
 
 @test("proto")
+def test_square_up_corner_stays_on_both_lines(tmp):
+    import prototype as P
+    # a corner rejoined at the midpoint of two ends left one wall 0.6 deg off; square_up turns it back and the
+    # corner is the intersection of the exact lines
+    a = _pw(2, (0, 0), (10, 0))
+    b = _pw(2, (10.0, 0.0), (10.0 - 8 * math.sin(math.radians(0.6)), 8 * math.cos(math.radians(0.6))))
+    n = P.square_up([a, b], 0.0)
+    check(n == 1, n)
+    check(approx(abs(_wall_deg(b)), 90.0, 1e-6), _wall_deg(b))
+    check(approx(a["end_ft"][0], b["start_ft"][0], 1e-6) and approx(a["end_ft"][1], b["start_ft"][1], 1e-6),
+          (a["end_ft"], b["start_ft"]))
+    check(approx(_wall_deg(a), 0.0, 1e-9))
+
+
+@test("proto")
+def test_align_axes_turns_the_plan(tmp):
+    import prototype as P
+    doc = {"prototype": {"theta_deg": 0.24},
+           "walls": [{"start_ft": list(_rot((0, 0), 0.24)), "end_ft": list(_rot((10, 0), 0.24)),
+                      "outward": list(_rot((0, -1), 0.24))}],
+           "rooms": [{"polygon_ft": [list(_rot(q, 0.24)) for q in ((0, 0), (10, 0), (10, 8))],
+                      "label_point_ft": list(_rot((5, 4), 0.24))}],
+           "stairs": [{"start_ft": list(_rot((2, 2), 0.24)), "end_ft": list(_rot((2, 6), 0.24))}]}
+    got = P.align_axes(doc)
+    check(approx(got, -0.24, 1e-9), got)
+    w = doc["walls"][0]
+    check(approx(w["end_ft"][1], 0.0, 1e-9) and approx(w["outward"][0], 0.0, 1e-9), w)
+    check(approx(doc["stairs"][0]["end_ft"][0], 2.0, 1e-9), doc["stairs"][0])
+    check(approx(doc["rooms"][0]["polygon_ft"][2][0], 10.0, 1e-9), doc["rooms"][0])
+    check(doc["prototype"]["axis_rotation_deg"] == -0.24 and approx(doc["prototype"]["theta_deg"], 0.0, 1e-6))
+    far = {"prototype": {"theta_deg": 17.0}, "walls": []}
+    check(P.align_axes(far) == 0.0 and far["prototype"]["axis_rotation_deg"] == 0.0)
+
+
+@test("proto")
 def test_orthogonalize_small_angle(tmp):
     import prototype as P
     w = _pw(2, (0, 0), _rot((10, 0), 4.0))
