@@ -818,11 +818,13 @@ def create_all(doc, app, data, choices):
                 continue
             t = _transaction(doc, "pyKalfa Rolove: {}".format(name))
             # Uyarilar yine silinir ama rapora yazilir. Doseme-duvar otomatik
-            # birlesimi "Can't keep elements joined" verebilir: birlesim
-            # kaldirilarak cozulur (geometri ayni).
+            # birlesimi ve birlesik duvara oturan kapi/pencere ("Insert conflicts
+            # with joined Wall") "Can't keep elements joined" verebilir: birlesim
+            # kaldirilarak cozulur (kullanicinin diyalogda sectigi "Unjoin
+            # Elements"; geometri ayni). Yoksa hata diyaloga duser, asama geri alinir.
             opts = t.GetFailureHandlingOptions()
             opts.SetFailuresPreprocessor(_Recorder(ctx.revit_messages, name,
-                                                   unjoin=(name == "doseme")))
+                                                   unjoin=(name in ("doseme", "acikliklar"))))
             t.SetFailureHandlingOptions(opts)
             t.Start()
             try:
