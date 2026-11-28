@@ -208,6 +208,33 @@ def test_levels_floor_count_mismatch(tmp):
     check(raises(ValueError, levels.measure_levels, tris, bands, [1, 2, 3]))
 
 
+@test("cloud")
+def test_levels_merged_glb_story(tmp):
+    # Polycam put floors 2 and 3 in one GLB story (indices 0, 2: story 1 missing): split by their slabs
+    import numpy as np
+    import glb_stories
+    import levels
+
+    def slab(z, a=8.0, n=40):
+        return np.full(n, z), np.full(n, a / n), np.ones(n)
+
+    def band(i, lo, hi):
+        return glb_stories.StoryBand(i, "Story %d" % i, lo, hi, 0.0, 5.0, 0.0, 5.0)
+
+    z0, a0, n0 = slab(0.0)
+    z2 = np.concatenate([slab(2.9)[0], slab(5.9)[0], slab(4.4, 2.0)[0]])
+    a2 = np.concatenate([slab(2.9)[1], slab(5.9)[1], slab(4.4, 2.0)[1]])
+    n2 = np.ones(len(z2))
+    tris = {0: (z0, a0, n0), 2: (z2, a2, n2)}
+    lv = levels.measure_levels(tris, [band(0, -0.1, 2.8), band(2, 2.8, 8.5)], [1, 2, 3])
+    check([m.floor for m in lv] == [1, 2, 3], lv)
+    check(approx(lv[1].floor_z, 2.9, 0.03) and approx(lv[2].floor_z, 5.9, 0.03), [m.floor_z for m in lv])
+    check(lv[2].evidence.get("found_by", "").startswith("birlesik"), lv[2].evidence)
+    check(levels.close_floors(lv) == [], levels.close_floors(lv))
+    near = [levels.LevelMeasure(1, 0, 0.0, None, 1.0), levels.LevelMeasure(2, 1, 0.7, None, 1.0)]
+    check(levels.close_floors(near) == [(1, 2, 0.7)], levels.close_floors(near))
+
+
 # --------------------------------------------------------------------------
 # align
 # --------------------------------------------------------------------------

@@ -270,6 +270,13 @@ def prepare(found, missing, out_dir: Path):
     _progress(30, "Kat kotlari olculuyor")
     floors = sorted(fp.floors)
     measures = levels_mod.measure_levels(tris, bands, floors)
+    if len(bands) < len(floors):
+        doc["warnings"].append("DXF'te {} kat, GLB'de {} kat grubu: birlesik gruplar kotlarina gore ayrildi "
+                               "({}); kotlari kontrol edin.".format(len(floors), len(bands), ", ".join(
+                                   "Kat {} {:+.2f} m".format(m.floor, m.floor_z) for m in measures)))
+    for a, b, gap in levels_mod.close_floors(measures):
+        doc["warnings"].append("Kat {} ile Kat {} arasi yalniz {:.0f} cm: Kat {} merdiven ara gecisi / sahanlik "
+                               "olabilir, kontrol edin.".format(a, b, gap * 100, b))
     lv = {m.floor: m for m in measures}
     main_floor = _main_floor(report, {f: fp.floors[f].rooms for f in floors}, floors)
     offset = -lv[main_floor].floor_z
