@@ -913,7 +913,7 @@ def test_square_up_corner_stays_on_both_lines(tmp):
 def test_align_axes_turns_the_plan(tmp):
     import prototype as P
     doc = {"prototype": {"theta_deg": 0.24},
-           "walls": [{"start_ft": list(_rot((0, 0), 0.24)), "end_ft": list(_rot((10, 0), 0.24)),
+           "walls": [{"floor": 2, "start_ft": list(_rot((0, 0), 0.24)), "end_ft": list(_rot((10, 0), 0.24)),
                       "outward": list(_rot((0, -1), 0.24))}],
            "rooms": [{"polygon_ft": [list(_rot(q, 0.24)) for q in ((0, 0), (10, 0), (10, 8))],
                       "label_point_ft": list(_rot((5, 4), 0.24))}],

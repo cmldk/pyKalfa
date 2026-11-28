@@ -207,7 +207,12 @@ def align_axes(doc, max_deg=AXIS_ALIGN_MAX_DEG) -> float:
     info = doc.setdefault("prototype", {})
     th = float(info.get("theta_deg") or 0.0) % 90.0
     delta = th if th < 45.0 else th - 90.0
-    if abs(delta) < 1e-6 or abs(delta) > max_deg:
+    # the exact angle the squared walls have (theta_deg is rounded): their length-weighted mean near delta
+    near = [(_mod90_diff(_angle(w), math.radians(delta)), _length(w)) for w in doc.get("walls") or []
+            if _length(w) > 1e-9 and abs(_mod90_diff(_angle(w), math.radians(delta))) < math.radians(0.05)]
+    if near:
+        delta += math.degrees(sum(d * L for d, L in near) / sum(L for d, L in near))
+    if abs(delta) < 1e-9 or abs(delta) > max_deg:
         info["axis_rotation_deg"] = 0.0
         return 0.0
     a = math.radians(-delta)
@@ -227,9 +232,39 @@ def align_axes(doc, max_deg=AXIS_ALIGN_MAX_DEG) -> float:
                     x[f] = _rot_pt(x[f], c, s) + list(x[f][2:])
             if key == "rooms" and isinstance(x.get("polygon_ft"), list):
                 x["polygon_ft"] = [_rot_pt(q, c, s) + list(q[2:]) for q in x["polygon_ft"]]
+    # what is left (float noise) is set exactly: Revit warns 'slightly off axis' for a hair off
+    for key in ("walls", "room_separations", "stairs"):
+        for x in doc.get(key) or []:
+            if isinstance(x.get("start_ft"), list) and isinstance(x.get("end_ft"), list):
+                _snap_axis(x, math.radians(1.0) if key == "stairs" else math.radians(0.05))
+    for x in doc.get("stairs") or []:              # a turning stair's directions too
+        for f in ("u1", "u2"):
+            v = x.get(f)
+            if isinstance(v, list) and len(v) >= 2 and math.hypot(v[0], v[1]) > 1e-9:
+                ang = math.atan2(v[1], v[0])
+                if 0.0 < abs(_mod90_diff(ang, 0.0)) <= math.radians(1.0):
+                    L = math.hypot(v[0], v[1])
+                    k = int(round(ang / (math.pi / 2.0))) % 4
+                    x[f] = [[L, 0.0], [0.0, L], [-L, 0.0], [0.0, -L]][k] + list(v[2:])
+    square_up(doc.get("walls") or [], 0.0)       # the corners again on the exact lines
     info["theta_deg"] = round((th - delta) % 90.0, 3)
     info["axis_rotation_deg"] = round(-delta, 4)
     return -delta
+
+
+def _snap_axis(x, tol):
+    """A segment (start_ft / end_ft) within tol (radians) of the X or Y axis made exactly so, about its middle."""
+    (x1, y1), (x2, y2) = x["start_ft"][:2], x["end_ft"][:2]
+    d = math.atan2(y2 - y1, x2 - x1)
+    off = _mod90_diff(d, 0.0)
+    if off == 0.0 or abs(off) > tol:
+        return False
+    mx, my = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+    if abs(math.sin(d - off)) < 0.5:              # along X
+        x["start_ft"][1] = x["end_ft"][1] = my
+    else:                                        # along Y
+        x["start_ft"][0] = x["end_ft"][0] = mx
+    return True
 
 
 def _parallel(a, b):
