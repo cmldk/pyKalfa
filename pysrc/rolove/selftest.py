@@ -235,6 +235,23 @@ def test_levels_merged_glb_story(tmp):
     check(levels.close_floors(near) == [(1, 2, 0.7)], levels.close_floors(near))
 
 
+@test("refine")
+def test_height_ignores_a_stairwell_ceiling(tmp):
+    # Polycam calls the open stair hall of the top floor a room with a 13.4 - 15.8 m ceiling (P26-051)
+    import types
+    import levels
+    import refine
+    hall = types.SimpleNamespace(name="Other 5", ceiling_min=13.4, ceiling_max=15.8)
+    lv = levels.LevelMeasure(6, 5, 12.15, None, 0.5)
+    warn = []
+    h, st = refine._height({"Other 5"}, {"Other 5": hall}, lv, warn)
+    check(approx(h, 2.50, 1e-9) and st == "varsayildi", (h, st))
+    check(warn and "kullanilmadi" in warn[0], warn)
+    room = types.SimpleNamespace(name="Salon", ceiling_min=2.4, ceiling_max=3.1)
+    h2, st2 = refine._height({"Salon"}, {"Salon": room}, lv, [])
+    check(approx(h2, 3.1, 0.01) and st2 == "varsayildi", (h2, st2))
+
+
 # --------------------------------------------------------------------------
 # align
 # --------------------------------------------------------------------------

@@ -300,13 +300,22 @@ def _bbox_index(seg, reach, index):
 # Yukseklik
 # --------------------------------------------------------------------------
 
-def _height(room_names, report_by_name, level):
+def _height(room_names, report_by_name, level, warnings=None):
+    """Duvar yuksekligi: egik tavanli komsu odanin en yuksegi, yoksa katin olculen tavani, yoksa oda raporu,
+    yoksa varsayilan. Polycam'in MAX_ROOM_CEILING_M'den yuksek oda tavani (merdiven boslugunu oda tavani
+    sanmasi: P26-051'de 'Ceiling height 13.4 - 15.8') kullanilmaz, uyari yazilir."""
     neigh = [report_by_name[n] for n in sorted(room_names) if n in report_by_name]
+    cap = config.MAX_ROOM_CEILING_M
+    odd = [r for r in neigh if r.ceiling_max is not None and r.ceiling_max > cap]
+    if odd and warnings is not None:
+        warnings.append("Polycam oda tavani mantiksiz ({}: {:.1f} m > {:.1f} m, merdiven boslugu?): "
+                        "kullanilmadi".format(", ".join(r.name for r in odd), max(r.ceiling_max for r in odd), cap))
+    neigh = [r for r in neigh if r not in odd]
     sloped = [r for r in neigh if r.ceiling_min is not None and r.ceiling_max is not None
               and r.ceiling_min != r.ceiling_max]
     if sloped:
         return config.round_dim(max(r.ceiling_max for r in sloped)), "varsayildi"
-    if level.ceiling_z is not None:
+    if level.ceiling_z is not None and 0 < level.ceiling_z - level.floor_z <= cap:
         return config.round_dim(level.ceiling_z - level.floor_z), "olculdu"
     single = [r.ceiling_max for r in neigh if r.ceiling_max is not None]
     if single:
@@ -425,7 +434,7 @@ def refine_floor(walls, rooms_scan, tf, points, level, report_rooms) -> list:
                 warnings.append("yaninda oda yok: ic taraf nokta yogunlugundan secildi")
             line, outward, status, support, ref = _refine_exterior(
                 center, t, room_sign, xy, z, index, warnings, info)
-        height, height_status = _height(rooms, report_by_name, level)
+        height, height_status = _height(rooms, report_by_name, level, warnings)
         group = config.round_dim(measured) if measured is not None else None
         out.append(RefinedWall(
             floor=w.floor, dxf_center=w.center, side=side, location=location, line=line,

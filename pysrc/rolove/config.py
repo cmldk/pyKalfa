@@ -67,6 +67,7 @@ SIDE_PROBE_M = 0.20           # ic/dis yoklamasi: yuzun bu kadar otesi
 SIDE_PROBE_FRACTIONS = (0.25, 0.50, 0.75)
 CORNER_SNAP_M = 0.15          # uclari bu mesafede olan duvarlar birlestirilir
 DEFAULT_WALL_HEIGHT_M = 2.50
+MAX_ROOM_CEILING_M = 6.00     # Polycam'in bundan yuksek oda tavani (merdiven boslugu) kullanilmaz
 
 # --- Aciklik (openings.py) ------------------------------------------------
 HOST_TOL_M = 0.05             # aciklik merkezi, duvar ekseninden en cok t/2 + bu
