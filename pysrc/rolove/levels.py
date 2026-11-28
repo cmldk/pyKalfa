@@ -110,9 +110,10 @@ def _measure_grouped(tris, bands, floors):
             raise ValueError("Kat {} icin doseme yuzeyi bulunamadi.".format(fl[len([v for v in zs if v is not None])]))
         for i, f in enumerate(fl):
             fz = zs[i]
-            top = zs[i + 1] if i + 1 < len(zs) else band.zmax
-            sel = down & (z > fz + config.LEVEL_MIN_HEIGHT_M) & (z < top)
-            cz, ca = _peak(z[sel], area[sel], fz + config.LEVEL_MIN_HEIGHT_M, top)
+            cz, ca = None, 0.0
+            if len(fl) == 1 and how == "grup":       # a merged story's undersides are landings, not ceilings
+                sel = down & (z > fz + config.LEVEL_MIN_HEIGHT_M)
+                cz, ca = _peak(z[sel], area[sel], fz + config.LEVEL_MIN_HEIGHT_M, band.zmax)
             out.append(LevelMeasure(floor=f, story=band.index, floor_z=float(fz), ceiling_z=cz, confidence=0.5,
                                     evidence={"found_by": how, "ceiling_area_m2": round(ca, 2)}))
             prev = float(fz)
