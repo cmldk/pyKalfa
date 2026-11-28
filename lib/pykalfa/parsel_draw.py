@@ -212,7 +212,9 @@ def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
                 on_drawn(selected_curves)
                 counts["record"] = 1
             except Exception as ex:
-                logger.warning("Cizim sonrasi kayit yapilamadi: {}".format(ex))
+                # Sessiz: kayit pyKalfa'nin kendisi icin degil (Claude Bridge
+                # okur); kullaniciya uyari penceresi acilmasin.
+                logger.debug("Cizim sonrasi kayit yapilamadi: {}".format(ex))
                 counts["record"] = 0
 
         t.Commit()
