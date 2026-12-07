@@ -73,6 +73,22 @@ Parsel numaraları iki bölgede de CaPaKey'den çözülür.
 4. Veri birkaç saniyede bir ilerleme çubuğuyla alınır, sonra çizilir ve
    özet açılır.
 
+**Çatı yüzeyleri (yalnız Valonya, isteğe bağlı).** Bina Filled Region
+Type'tan sonra *eğimli çatı yüzeyleri için şablon tip* sorulur (ör.
+`ANA-PENTE PETIT 041`; istemezseniz *"Cati yuzeyi cizme"*). Seçilirse her
+bina için SPW yüzey yüksekliği (MNS 2021-2022, 50 cm LiDAR) 0,7 m aralıkla
+okunur ve çatı biçimi seçilir: düz, tek eğim, ikili eğim (mahya bina
+eksenine paralel) veya kırma/dere. **Yapay zekâ kullanılmaz**; klasik
+model uydurma (en küçük kareler, RANSAC, BIC) aynı girdiyle hep aynı sonucu
+verir. Eğimli çatılar yüzey yüzey, tarama çizgileri eğim yönünde çizilir
+(mahya ve kırmalar yüzey sınırıdır); şablonun açıya göre kopyaları
+(`ANA-PENTE GRANDE 128` ...) gerektikçe oluşturulur, kuzeye bakan yüzeyler
+GRANDE olur. Düz çatılar bina tipiyle kalır. Okunan yükseklikler
+`output/mns_cache.json`'da saklanır (ilk sefer 80 m payda ~10 dk, sonra
+saniyeler). Kontrol için `output/revit_input_roofs.jpg`: renkli ortofoto
+üzerinde yüzey sınırları (kırmızı), iniş yönü (sarı ok), düz çatılar
+(mavi). 2021-2022'den sonra değişen çatılar eski hâliyle gelir.
+
 > Çizim alanı, seçilen parselin sınır kutusunun verilen pay kadar
 > büyütülmüş hâlidir; çerçeve bu dikdörtgendir ve onu kesen komşu
 > parseller ile binalar çerçevede kırpılır. Orijin çerçevenin sol-alt

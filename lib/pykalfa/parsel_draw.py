@@ -59,6 +59,10 @@ def _draw_segments(doc, view, segments, line_style, z, what, curves=None):
 
 def _draw_region(doc, view, building, region_type, z):
     verts = building["vertices_ft"]
+    return _draw_polygon(doc, view, verts, region_type, z, building.get("id"))
+
+
+def _draw_polygon(doc, view, verts, region_type, z, what=None):
     n = len(verts)
     if n < 3:
         return False
@@ -70,13 +74,13 @@ def _draw_region(doc, view, building, region_type, z):
         try:
             loop.Append(Line.CreateBound(XYZ(p1[0], p1[1], z), XYZ(p2[0], p2[1], z)))
         except Exception as ex:
-            logger.debug("Bina {} loop kurulamadi: {}".format(building.get("id"), ex))
+            logger.debug("Bina {} loop kurulamadi: {}".format(what, ex))
             return False
     try:
         FilledRegion.Create(doc, region_type.Id, view.Id, List[CurveLoop]([loop]))
         return True
     except Exception as ex:
-        logger.debug("Bina {} FilledRegion olusturulamadi: {}".format(building.get("id"), ex))
+        logger.debug("Bina {} FilledRegion olusturulamadi: {}".format(what, ex))
         return False
 
 
@@ -131,7 +135,7 @@ def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
                      text_type, north_symbol, transaction_name,
                      road_style=None, street_text_type=None,
                      selected_line_style=None, selected_text_type=None,
-                     on_drawn=None):
+                     on_drawn=None, slope_types=None):
     """Sayimlari dondurur: lines, lines_skipped, frame, frame_skipped,
     roads, roads_skipped, regions, regions_skipped, labels, labels_skipped,
     streets, streets_skipped, north (0/1).
@@ -142,12 +146,17 @@ def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
     sayimlar selected_lines, selected_lines_skipped, selected_label (0/1).
     `on_drawn(selected_curves)`: ayni transaction icinde, commit'ten once
     cagrilir ([(DetailCurve, p1, p2)] secilen parselin cizgileri; ör.
-    georef.save). Hata verirse cizim yine kalir, sayimlarda record=0."""
+    georef.save). Hata verirse cizim yine kalir, sayimlarda record=0.
+    `slope_types` (roof_types.SlopeTypes) verilirse `roof.faces` tasiyan
+    binalar taban izi yerine yuzey yuzey (egim yonunde taranmis) cizilir;
+    duz catilar `region_type` ile kalir. Sayimlar roof_faces,
+    roof_faces_skipped, roof_buildings, slope_types_created."""
     z = view_elevation(view)
     counts = dict(lines=0, lines_skipped=0, frame=0, frame_skipped=0, roads=0, roads_skipped=0,
                   regions=0, regions_skipped=0, labels=0, labels_skipped=0,
                   streets=0, streets_skipped=0, north=0,
-                  selected_lines=0, selected_lines_skipped=0, selected_label=0)
+                  selected_lines=0, selected_lines_skipped=0, selected_label=0,
+                  roof_faces=0, roof_faces_skipped=0, roof_buildings=0, slope_types_created=0)
 
     t = Transaction(doc, transaction_name)
     opts = t.GetFailureHandlingOptions()
@@ -174,6 +183,23 @@ def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
                 doc, view, data.get("road_lines") or [], road_style, z, "Yol")
 
         for building in data.get("buildings") or []:
+            faces = ((building.get("roof") or {}).get("faces") or []) if slope_types is not None else []
+            if faces:
+                drawn = 0
+                for face in faces:
+                    try:
+                        ftype = slope_types.get(face["downhill_deg"])
+                    except Exception as ex:
+                        logger.debug("Egim tipi olusturulamadi: {}".format(ex))
+                        ftype = region_type
+                    if _draw_polygon(doc, view, face["vertices_ft"], ftype, z, building.get("id")):
+                        drawn += 1
+                    else:
+                        counts["roof_faces_skipped"] += 1
+                counts["roof_faces"] += drawn
+                if drawn:
+                    counts["roof_buildings"] += 1
+                    continue
             if _draw_region(doc, view, building, region_type, z):
                 counts["regions"] += 1
             else:
@@ -206,6 +232,9 @@ def draw_revit_input(doc, view, data, line_style, frame_style, region_type,
                 counts["north"] = 1
             except Exception as ex:
                 logger.debug("Kuzey oku yerlestirilemedi: {}".format(ex))
+
+        if slope_types is not None:
+            counts["slope_types_created"] = slope_types.created
 
         if on_drawn is not None:
             try:

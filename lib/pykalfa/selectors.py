@@ -101,11 +101,12 @@ def pick_line_style(doc, title="Line style secin", skip_label=None):
     )
 
 
-def pick_filled_region_type(doc, title="Filled region tipi secin"):
+def pick_filled_region_type(doc, title="Filled region tipi secin", skip_label=None):
     return pick_by_name(
         FilteredElementCollector(doc).OfClass(FilledRegionType),
         title,
         "Projede tanimli bir Filled Region Type bulunamadi.",
+        skip_label=skip_label,
     )
 
 

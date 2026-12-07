@@ -639,6 +639,105 @@ def test_prepare_region_vla():
 
 # --- Calistirici --------------------------------------------------------------
 
+
+# --- Cati yuzeyleri (roofs.py) ------------------------------------------------------
+
+import roofs
+from shapely.geometry import Polygon as _Poly
+
+
+def _grid(w, h, f, step=0.5):
+    pts = []
+    y = step / 2
+    while y < h:
+        x = step / 2
+        while x < w:
+            pts.append((x, y, f(x, y)))
+            x += step
+        y += step
+    return pts
+
+
+def test_roof_gable_ridge_on_axis():
+    poly = _Poly([(0, 0), (10, 0), (10, 6), (0, 6)])
+    kind, faces = roofs.fit_roof(poly, _grid(10, 6, lambda x, y: 110 + 0.7 * (3 - abs(y - 3))))
+    assert kind.startswith("gable") and len(faces) == 2, (kind, len(faces))
+    ys = sorted(round(g.bounds[3], 1) for g, _, _ in faces)
+    assert abs(ys[0] - 3.0) < 0.35, ys          # mahya y=3'te
+    downs = sorted(round((math.degrees(math.atan2(-gy, -gx)) + 360) % 360) for _, gx, gy in faces)
+    assert downs == [90, 270], downs             # iki yuzey ters yonlere iner
+
+
+def test_roof_flat_and_mono():
+    poly = _Poly([(0, 0), (8, 0), (8, 8), (0, 8)])
+    kind, faces = roofs.fit_roof(poly, _grid(8, 8, lambda x, y: 120 + 0.02 * ((x * 7 + y * 3) % 1)))
+    assert kind == "flat" and faces == [], kind
+    kind, faces = roofs.fit_roof(poly, _grid(8, 8, lambda x, y: 120 + 0.5 * x))
+    assert len(faces) == 1, (kind, faces)
+    _, gx, gy = faces[0]
+    assert abs((math.degrees(math.atan2(-gy, -gx)) + 360) % 360 - 180) < 2
+
+
+def test_roof_hip_four_faces():
+    poly = _Poly([(0, 0), (10, 0), (10, 10), (0, 10)])
+    kind, faces = roofs.fit_roof(poly, _grid(10, 10, lambda x, y: 115 - 0.6 * max(abs(x - 5), abs(y - 5))))
+    assert kind == "hip" and len(faces) == 4, (kind, len(faces))
+    assert abs(sum(g.area for g, _, _ in faces) - 100) < 1.0
+
+
+def test_roof_ignores_trees_and_chimneys():
+    poly = _Poly([(0, 0), (10, 0), (10, 6), (0, 6)])
+    pts = _grid(10, 6, lambda x, y: 110 + 0.7 * (3 - abs(y - 3)))
+    pts = [(x, y, z + 6 if (x < 2 and y < 2) else z) for x, y, z in pts]      # agac
+    kind, faces = roofs.fit_roof(poly, pts)
+    assert kind.startswith("gable") and len(faces) == 2, kind
+
+
+def _mns_transport(fn):
+    calls = []
+    world = _world()
+
+    def t(url, params, post, timeout):
+        if "WALLONIE_MNS" in url:
+            x, y = (float(v) for v in params["geometry"].split(","))
+            calls.append((x, y))
+            return {"results": [{"attributes": {"Stretch.Pixel Value": "{:.3f}".format(fn(x, y))}}]}
+        for part, answer in world:
+            if part in url:
+                return answer
+        return {}
+    gis_http.set_transport(t)
+    return calls
+
+
+def test_prepare_roofs_end_to_end_and_cache():
+    # bina 200005..200013 x 100005..100013; mahya x yonunde, y = 100009'da
+    calls = _mns_transport(lambda x, y: 200 + 0.8 * (4 - abs(y - 100009)))
+    tmp = _tmp()
+    data = prepare_gis_input.prepare("92053D0515/00B002", None, None, 30, tmp, roofs=True)
+    roof = data["buildings"][0]["roof"]
+    assert roof["kind"].startswith("gable") and len(roof["faces"]) == 2, roof["kind"]
+    assert {round(f["downhill_deg"]) for f in roof["faces"]} == {90, 270}
+    assert all(len(f["vertices_ft"]) >= 3 for f in roof["faces"])
+    assert data["roof_summary"]["pitched"] == 1 and calls
+    assert (tmp / roofs.CACHE_NAME).is_file()
+    n = len(calls)
+    prepare_gis_input.prepare("92053D0515/00B002", None, None, 30, tmp, roofs=True)
+    assert len(calls) == n, "onbellek kullanilmadi"
+
+
+def test_prepare_roofs_only_wallonia():
+    install(_world())
+    rc = prepare_gis_input.main(["--capakey", "92053D0515/00B002", "--region", "vla", "--margin", "30",
+                                 "--output-dir", str(_tmp()), "--roofs"])
+    assert rc == 4, rc
+
+
+def test_prepare_without_roofs_unchanged():
+    install(_world())
+    data = prepare_gis_input.prepare("92053D0515/00B002", None, None, 30, _tmp())
+    assert "roof" not in data["buildings"][0] and "roof_summary" not in data
+
 def _tests():
     return [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
 

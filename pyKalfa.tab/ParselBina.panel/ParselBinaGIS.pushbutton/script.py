@@ -25,6 +25,7 @@ from pyrevit import forms, revit, script
 
 from pykalfa import bootstrap, paths, selectors
 from pykalfa.parsel_draw import draw_revit_input
+from pykalfa.roof_types import SlopeTypes
 
 try:
     from pykalfa import georef  # cizimin konum kaydi (Claude Bridge icin); yoksa buton aynen calisir
@@ -40,6 +41,7 @@ NO_FRAME_LABEL = "-- Cerceve cizme --"
 NO_NORTH_LABEL = "-- Kuzey oku ekleme --"
 NO_ROAD_LABEL = "-- Yol cizme --"
 NO_STREET_LABEL = "-- Sokak adi yazma --"
+NO_ROOF_LABEL = "-- Cati yuzeyi cizme (bina tek blok) --"
 SAME_LINE_LABEL = "-- Parsel cizgisiyle ayni --"
 DEFAULT_MARGIN_M = "80"
 MAX_MARGIN_M = 200.0
@@ -214,6 +216,15 @@ try:
     chosen_region_type = selectors.pick_filled_region_type(
         doc, title="Binalar icin filled region tipi secin"
     )
+    # Cati yuzeyleri (yalniz Valonya): egimli catiler yuzey yuzey, egim yonunde
+    # taranmis cizilir; secilen tip sablondur, aciya gore kopyalari olusturulur.
+    chosen_slope_template = None
+    if _region(location) == "wal":
+        chosen_slope_template = selectors.pick_filled_region_type(
+            doc,
+            title=u"Egimli cati yuzeyleri icin filled region tipi (sablon; ör. ANA-PENTE PETIT 041)",
+            skip_label=NO_ROOF_LABEL,
+        )
     chosen_text_note_type = selectors.pick_text_note_type(
         doc,
         title="Parsel etiketleri (ör. '591G') icin text note tipi secin",
@@ -240,6 +251,8 @@ if chosen_road_style is None:
     prepare_args.append("--no-roads")
 if chosen_street_text_type is None:
     prepare_args.append("--no-streets")
+if chosen_slope_template is not None:
+    prepare_args.append("--roofs")
 
 _remove(JSON_PATH)
 state = {"percent": 0, "message": "Baslatiliyor", "dirty": True, "display": 0, "ticks": 0}
@@ -305,6 +318,7 @@ try:
         # Cizimin Lambert 72 konumu view'a yazilir (ayni Ctrl+Z adimi; json
         # silinse de kalir). Yazilamazsa cizim yine kalir, kullanici bir sey gormez.
         on_drawn=(lambda curves: georef.save(doc, view, data, curves)) if georef is not None else None,
+        slope_types=SlopeTypes(doc, chosen_slope_template) if chosen_slope_template is not None else None,
     )
 except Exception as ex:
     forms.alert("Islem geri alindi, hata olustu:\n{}\n\n{}".format(ex, traceback.format_exc()))
@@ -331,10 +345,15 @@ if chosen_road_style is not None:
     summary += u"Yol/kaldirim cizgisi: {} olusturuldu, {} atlandi\n".format(counts["roads"], counts["roads_skipped"])
 summary += u"Bina blogu (filled region): {} olusturuldu, {} atlandi\n".format(
     counts["regions"], counts["regions_skipped"])
+if chosen_slope_template is not None:
+    summary += u"Cati yuzeyi: {} bina, {} yuzey ({} atlandi), {} yeni tarama tipi\n".format(
+        counts["roof_buildings"], counts["roof_faces"], counts["roof_faces_skipped"], counts["slope_types_created"])
 summary += u"Parsel etiketi (text): {} olusturuldu, {} atlandi".format(counts["labels"], counts["labels_skipped"])
 if chosen_street_text_type is not None:
     summary += u"\nSokak adi (text): {} olusturuldu, {} atlandi".format(counts["streets"], counts["streets_skipped"])
 if chosen_north_symbol is not None:
     summary += u"\nKuzey oku: {}".format(u"eklendi" if counts["north"] else u"eklenemedi")
 summary += u"\n\nDogrulama gorseli:\n{}".format(preview_path)
+if data.get("roof_check_image"):
+    summary += u"\nCati kontrolu (renkli ortofoto):\n{}".format(data["roof_check_image"])
 forms.alert(summary)

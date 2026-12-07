@@ -3,6 +3,7 @@
     prepare_gis_input.py --capakey 92053D0515/00B002 --margin 80 --output-dir output
     prepare_gis_input.py --x 210000 --y 120000 --margin 80 --output-dir output [--no-labels] [--no-roads] [--no-streets]
     prepare_gis_input.py --capakey 31804D0468/00A000 --region vla --margin 80 --output-dir output
+    prepare_gis_input.py --capakey 62312A0771/00P000 --margin 80 --output-dir output --roofs
 
 `--region`: "wal" (Valonya, SPW; varsayilan) ya da "vla" (Flaman, Digitaal
 Vlaanderen). Cikti bicimi bolgeden bagimsizdir.
@@ -10,6 +11,11 @@ Vlaanderen). Cikti bicimi bolgeden bagimsizdir.
 Cikti: `revit_input.json` (`parcel_lines`, `frame_lines`, `buildings`,
 `labels`, `north`, yol ve sokak adlari); Revit tarafinda
 `lib/pykalfa/parsel_draw.py` cizer.
+
+`--roofs` (yalniz Valonya): her bina blogu icin cati yuzeyleri (`roof`:
+mahya / kirma / dere sinirli yuzeyler, egim yonu) LiDAR yuzey yuksekliginden
+hesaplanir (`roofs.py`, yapay zeka yok) ve renkli ortofoto uzerine kontrol
+gorseli `revit_input_roofs.jpg` yazilir.
 
 Arayuz icin `PROGRESS|yuzde|mesaj`, hata durumunda son satir
 `ERROR|mesaj` basilir ve JSON yazilmaz.
@@ -26,6 +32,7 @@ from pathlib import Path
 import layout
 import preview
 import regions as gis_regions
+import roofs as gis_roofs
 import services
 from gis_http import UpstreamError
 
@@ -42,11 +49,14 @@ def _progress(percent, message):
     print("PROGRESS|{}|{}".format(percent, message), flush=True)
 
 
-def prepare(capakey, x, y, margin_m, output_dir, labels=True, roads=True, streets=True, region="wal"):
+def prepare(capakey, x, y, margin_m, output_dir, labels=True, roads=True, streets=True, region="wal",
+            roofs=False):
     try:
         svc = gis_regions.module(region)
     except ValueError as ex:
         raise BadInput(str(ex))
+    if roofs and region != "wal":
+        raise BadInput("Cati yuzeyleri simdilik yalniz Valonya icin (SPW MNS); Flaman icin --roofs olmadan calistirin.")
     if not (0 < margin_m <= layout.MAX_MARGIN_M):
         raise BadInput("Pay 0 ile {:.0f} m arasinda olmali (verilen: {})".format(layout.MAX_MARGIN_M, margin_m))
     output_dir = Path(output_dir)
@@ -86,6 +96,16 @@ def prepare(capakey, x, y, margin_m, output_dir, labels=True, roads=True, street
     label_records = layout.parcel_labels(parcels, box, selected["capakey"]) if labels else []
     road_lines = layout.road_segments(road_items, box)
     street_records = layout.street_labels(axes, box)
+    roof_summary = None
+    if roofs:
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        def _roof_progress(done, total):
+            pct = 86 + int(8 * done / total) if total else 86
+            _progress(pct, "Cati yukseklikleri {}/{}".format(done, total))
+
+        _progress(86, "Cati yuzeyleri")
+        roof_summary = gis_roofs.add_roofs(regions, box, output_dir, on_progress=_roof_progress)
 
     data = {
         "source": "GIS",
@@ -113,10 +133,18 @@ def prepare(capakey, x, y, margin_m, output_dir, labels=True, roads=True, street
         "street_labels_note": "Sokak adlari (Valonya: PICC 21 RUE_NOM1/VOIRIE_NOM; Flaman: GRB Wegsegment LSTRNM/RSTRNM); position_ft metnin ORTASI, rotation_deg yol yonu (-90..90].",
         "street_labels": street_records,
     }
+    if roof_summary is not None:
+        data["roofs_note"] = ("buildings[].roof: kind (flat/mono_u/mono_v/plane/gable_u/gable_v/hip/valley) ve faces "
+                              "(vertices_ft, downhill_deg = cizimde inis yonu, slope_deg). Kaynak: SPW MNS 2021-2022.")
+        data["roof_summary"] = roof_summary
 
     _progress(95, "Onizleme")
     output_dir.mkdir(parents=True, exist_ok=True)
     preview.write(data, str(output_dir / "revit_input_preview.png"))
+    if roofs:
+        _progress(97, "Ortofoto kontrol gorseli")
+        data["roof_check_image"] = str(output_dir / "revit_input_roofs.jpg") if gis_roofs.write_check(
+            data, output_dir / "revit_input_roofs.jpg") else None
     with open(output_dir / "revit_input.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     _progress(100, "Tamamlandi")
@@ -124,6 +152,9 @@ def prepare(capakey, x, y, margin_m, output_dir, labels=True, roads=True, street
         data["selected"]["numero"], selected["capakey"], len(parcels), len(parcel_lines),
         len(regions), len(label_records), len(road_lines), len(street_records),
         output_dir / "revit_input.json"), flush=True)
+    if roof_summary is not None:
+        print("Cati: {} egimli, {} duz bina blogu ({} yukseklik noktasi) | kontrol: {}".format(
+            roof_summary["pitched"], roof_summary["flat"], roof_summary["samples"], data.get("roof_check_image")), flush=True)
     return data
 
 
@@ -138,10 +169,12 @@ def main(argv=None):
     parser.add_argument("--labels", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--roads", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--streets", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--roofs", action=argparse.BooleanOptionalAction, default=False)
     args = parser.parse_args(argv)
     try:
         prepare(args.capakey, args.x, args.y, args.margin, args.output_dir,
-                labels=args.labels, roads=args.roads, streets=args.streets, region=args.region)
+                labels=args.labels, roads=args.roads, streets=args.streets, region=args.region,
+                roofs=args.roofs)
     except UpstreamError as ex:
         print("ERROR|Servis hatasi: {}".format(ex), flush=True)
         return 2
