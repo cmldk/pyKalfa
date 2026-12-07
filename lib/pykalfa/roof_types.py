@@ -29,6 +29,21 @@ from Autodesk.Revit.DB import (
 
 _OFFICE = re.compile(r"^(.*) (GRANDE|PETIT) (\d{3})$")
 DEFAULT_SPACING_FT = 0.75 / 0.3048
+OFFICE_PREFIX = u"ANA-PENTE"
+
+
+def find_office_template(doc):
+    """Projede ofis tipi (ANA-PENTE PETIT/GRANDE nnn) varsa biri (once PETIT); yoksa None.
+    Varsa buton sablon sormaz, yalniz cati cizilsin mi diye sorar."""
+    found = {}
+    for t in FilteredElementCollector(doc).OfClass(FilledRegionType):
+        m = _OFFICE.match(_name(t) or u"")
+        if m and m.group(1) == OFFICE_PREFIX:
+            found.setdefault(m.group(2), []).append((_name(t), t))
+    for size in (u"PETIT", u"GRANDE"):
+        if found.get(size):
+            return sorted(found[size])[0][1]
+    return None
 
 
 def _name(e):

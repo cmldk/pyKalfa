@@ -74,8 +74,10 @@ Parsel numaraları iki bölgede de CaPaKey'den çözülür.
    özet açılır.
 
 **Çatı yüzeyleri (yalnız Valonya, isteğe bağlı).** Bina Filled Region
-Type'tan sonra *eğimli çatı yüzeyleri için şablon tip* sorulur (ör.
-`ANA-PENTE PETIT 041`; istemezseniz *"Cati yuzeyi cizme"*). Seçilirse her
+Type'tan sonra sorulur: projede `ANA-PENTE GRANDE/PETIT nnn` tipleri varsa
+yalnız *"Eğimli çatılar yüzey yüzey çizilsin mi?"* (Evet/Hayır); yoksa
+*eğimli çatı yüzeyleri için şablon tip* (istemezseniz *"Cati yuzeyi
+cizme"*). Hayır/atla: binalar bugünkü gibi tek blok çizilir. Seçilirse her
 bina için SPW yüzey yüksekliği (MNS 2021-2022, 50 cm LiDAR) 0,7 m aralıkla
 okunur ve çatı biçimi seçilir: düz, tek eğim, ikili eğim (mahya bina
 eksenine paralel) veya kırma/dere. **Yapay zekâ kullanılmaz**; klasik

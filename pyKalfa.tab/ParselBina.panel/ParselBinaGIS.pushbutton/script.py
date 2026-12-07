@@ -25,7 +25,7 @@ from pyrevit import forms, revit, script
 
 from pykalfa import bootstrap, paths, selectors
 from pykalfa.parsel_draw import draw_revit_input
-from pykalfa.roof_types import SlopeTypes
+from pykalfa.roof_types import OFFICE_PREFIX, SlopeTypes, find_office_template
 
 try:
     from pykalfa import georef  # cizimin konum kaydi (Claude Bridge icin); yoksa buton aynen calisir
@@ -216,15 +216,25 @@ try:
     chosen_region_type = selectors.pick_filled_region_type(
         doc, title="Binalar icin filled region tipi secin"
     )
-    # Cati yuzeyleri (yalniz Valonya): egimli catiler yuzey yuzey, egim yonunde
-    # taranmis cizilir; secilen tip sablondur, aciya gore kopyalari olusturulur.
+    # Cati yuzeyleri (yalniz Valonya, istege bagli): egimli catiler yuzey yuzey,
+    # egim yonunde taranmis cizilir; aciya gore tipler bir sablondan kopyalanir.
+    # Projede ofis tipleri (ANA-PENTE ...) varsa yalniz evet/hayir sorulur.
     chosen_slope_template = None
     if _region(location) == "wal":
-        chosen_slope_template = selectors.pick_filled_region_type(
-            doc,
-            title=u"Egimli cati yuzeyleri icin filled region tipi (sablon; ör. ANA-PENTE PETIT 041)",
-            skip_label=NO_ROOF_LABEL,
-        )
+        office_template = find_office_template(doc)
+        if office_template is not None:
+            if forms.alert(
+                    u"Egimli catiler yuzey yuzey (mahya / kirma, egim yonunde tarali) cizilsin mi?\n\n"
+                    u"Tarama tipleri: {} ailesi.\n"
+                    u"Hayir: binalar bugunku gibi tek blok cizilir.".format(OFFICE_PREFIX),
+                    title=u"Cati yuzeyleri", yes=True, no=True):
+                chosen_slope_template = office_template
+        else:
+            chosen_slope_template = selectors.pick_filled_region_type(
+                doc,
+                title=u"Egimli cati yuzeyleri icin filled region tipi (sablon; aciya gore kopyalanir)",
+                skip_label=NO_ROOF_LABEL,
+            )
     chosen_text_note_type = selectors.pick_text_note_type(
         doc,
         title="Parsel etiketleri (ör. '591G') icin text note tipi secin",
